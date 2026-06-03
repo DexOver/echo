@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#05060d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Эхо">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<title>Эхо</title>
+<style>
+  @font-face {
+    font-family: 'Unbounded';
+    src: local('Unbounded');
+  }
+  :root{
+    --bg:#05060d;
+    --ink:#dfe8ff;
+    --dim:#5a6788;
+    --accent:#9ec5ff;
+    --accent-warm:#ffd28a;
+    --danger:#ff7a8a;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;overflow:hidden;background:var(--bg);}
+  body{
+    font-family:'Unbounded','Trebuchet MS',system-ui,sans-serif;
+    color:var(--ink);
+    touch-action:none;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  #game{
+    position:fixed;inset:0;
+    display:block;
+    background:var(--bg);
+  }
+  .overlay{
+    position:fixed;inset:0;
+    display:flex;flex-direction:column;
+    align-items:center;justify-content:center;
+    text-align:center;
+    padding:max(24px,env(safe-area-inset-top)) 28px max(24px,env(safe-area-inset-bottom));
+    background:radial-gradient(ellipse at 50% 38%, rgba(20,28,55,.55), rgba(5,6,13,.96) 70%);
+    z-index:10;
+    transition:opacity .5s ease;
+  }
+  .overlay.hidden{opacity:0;pointer-events:none;}
+  .title{
+    font-size:clamp(48px,18vw,96px);
+    font-weight:800;
+    letter-spacing:.04em;
+    background:linear-gradient(180deg,var(--accent),#5e7bb8);
+    -webkit-background-clip:text;background-clip:text;
+    -webkit-text-fill-color:transparent;
+    text-shadow:0 0 60px rgba(120,170,255,.25);
+    line-height:.9;
+  }
+  .sub{
+    margin-top:14px;color:var(--dim);font-size:14px;
+    font-weight:300;letter-spacing:.16em;text-transform:uppercase;
+  }
+  .lede{
+    margin:30px auto 0;max-width:340px;
+    font-size:15px;line-height:1.7;color:#9fb0d6;font-weight:300;
+  }
+  .lede b{color:var(--accent);font-weight:600;}
+  .ring{
+    width:90px;height:90px;margin:36px auto 10px;
+    border-radius:50%;position:relative;
+  }
+  .ring::before,.ring::after{
+    content:'';position:absolute;inset:0;border-radius:50%;
+    border:1.5px solid var(--accent);opacity:0;
+    animation:pulse 2.6s ease-out infinite;
+  }
+  .ring::after{animation-delay:1.3s;}
+  .ring i{
+    position:absolute;inset:38px;border-radius:50%;
+    background:var(--accent);
+    box-shadow:0 0 22px var(--accent);
+  }
+  @keyframes pulse{
+    0%{transform:scale(.18);opacity:.9;}
+    100%{transform:scale(1);opacity:0;}
+  }
+  .btn{
+    margin-top:34px;
+    padding:18px 46px;
+    font-family:inherit;font-size:17px;font-weight:600;letter-spacing:.08em;
+    color:var(--bg);background:var(--accent);
+    border:none;border-radius:100px;
+    box-shadow:0 0 40px rgba(120,170,255,.4);
+    cursor:pointer;
+    transition:transform .15s ease,box-shadow .3s ease;
+  }
+  .btn:active{transform:scale(.94);}
+  .btn.ghost{
+    color:var(--accent);background:transparent;
+    border:1.5px solid rgba(120,170,255,.4);
+    box-shadow:none;margin-top:16px;padding:14px 36px;font-size:14px;
+  }
+  .hud{
+    position:fixed;top:max(18px,env(safe-area-inset-top));left:0;right:0;
+    display:flex;justify-content:space-between;align-items:center;
+    padding:0 24px;z-index:5;
+    font-size:13px;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--dim);pointer-events:none;font-weight:300;
+    transition:opacity .4s;
+  }
+  .hud .val{color:var(--ink);font-weight:600;font-size:18px;display:block;margin-top:2px;letter-spacing:.02em;}
+  .hud.hidden{opacity:0;}
+  .stat{font-size:32px;color:var(--accent);font-weight:800;margin:8px 0;}
+  .row{display:flex;gap:34px;justify-content:center;margin-top:8px;}
+  .row .k{font-size:11px;color:var(--dim);letter-spacing:.14em;text-transform:uppercase;}
+  .row .v{font-size:26px;color:var(--ink);font-weight:700;margin-top:4px;}
+  .hint{
+    position:fixed;bottom:max(30px,env(safe-area-inset-bottom));left:0;right:0;
+    text-align:center;color:var(--dim);font-size:12px;letter-spacing:.14em;
+    text-transform:uppercase;font-weight:300;z-index:5;pointer-events:none;
+    transition:opacity .5s;
+  }
+  .hint.fade{opacity:0;}
+  .toast{
+    position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) scale(.8);
+    font-size:40px;font-weight:800;letter-spacing:.04em;
+    color:var(--accent-warm);text-shadow:0 0 40px rgba(255,210,138,.5);
+    opacity:0;z-index:8;pointer-events:none;
+  }
+  .toast.show{animation:toast 1.4s ease forwards;}
+  @keyframes toast{
+    0%{opacity:0;transform:translate(-50%,-50%) scale(.6);}
+    20%{opacity:1;transform:translate(-50%,-50%) scale(1.05);}
+    80%{opacity:1;transform:translate(-50%,-50%) scale(1);}
+    100%{opacity:0;transform:translate(-50%,-60%) scale(1);}
+  }
+  .seg{
+    display:inline-flex;margin-top:30px;padding:5px;gap:4px;
+    background:rgba(120,150,220,.08);border-radius:100px;
+    border:1px solid rgba(120,170,255,.14);
+  }
+  .seg-btn{
+    font-family:inherit;font-size:13px;font-weight:600;letter-spacing:.08em;
+    color:var(--dim);background:transparent;border:none;
+    padding:11px 26px;border-radius:100px;cursor:pointer;
+    transition:color .25s,background .25s;
+  }
+  .seg-btn.active{color:var(--bg);background:var(--accent);}
+  .best{
+    margin-top:22px;display:flex;align-items:center;gap:12px;
+    color:var(--dim);font-size:12px;letter-spacing:.14em;text-transform:uppercase;
+  }
+  .best-k{font-weight:300;}
+  .best-v{color:var(--accent-warm);font-weight:700;font-size:18px;letter-spacing:.02em;}
+  .opts{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;}
+  .opts .btn.ghost{margin-top:16px;}
+  .timebar{
+    position:fixed;top:max(64px,calc(env(safe-area-inset-top) + 46px));
+    left:24px;right:24px;height:3px;z-index:5;
+    background:rgba(120,150,220,.12);border-radius:3px;overflow:hidden;
+    transition:opacity .4s;
+  }
+  .timebar.hidden{opacity:0;}
+  .timebar i{
+    display:block;height:100%;width:100%;transform-origin:left;
+    background:linear-gradient(90deg,var(--accent),var(--accent-warm));
+    border-radius:3px;
+  }
+  .recbadge{
+    margin:4px auto 0;padding:7px 18px;border-radius:100px;
+    font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--accent-warm);border:1px solid rgba(255,210,138,.4);
+    background:rgba(255,210,138,.08);opacity:0;transform:scale(.8);
+    transition:opacity .4s,transform .4s;
+  }
+  .recbadge.show{opacity:1;transform:scale(1);
+    box-shadow:0 0 30px rgba(255,210,138,.3);}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div class="hud hidden" id="hud">
+  <div>Уровень<span class="val" id="lvl">1</span></div>
+  <div style="text-align:center" id="midStat">Эхо<span class="val" id="pulses">0</span></div>
+  <div style="text-align:right">Счёт<span class="val" id="score">0</span></div>
+</div>
+<div class="timebar hidden" id="timebar"><i id="timefill"></i></div>
+
+<div class="hint fade" id="hint">тяни — двигай · тап — эхо</div>
+<div class="toast" id="toast"></div>
+
+<div class="overlay" id="menu">
+  <div class="ring"><i></i></div>
+  <h1 class="title">ЭХО</h1>
+  <div class="sub">видишь — только звуком</div>
+  <p class="lede">Ты в полной темноте. <b>Тапни</b> — пошлёт волну, и на миг проявятся стены. <b>Веди</b> точку к выходу по памяти. Берегись <b>теней</b> — они выдают себя шёпотом. Меньше волн и времени — выше счёт.</p>
+
+  <div class="seg" id="modeSeg">
+    <button class="seg-btn active" data-mode="zen">Дзен</button>
+    <button class="seg-btn" data-mode="time">На время</button>
+  </div>
+
+  <div class="best" id="bestBox">
+    <span class="best-k">Рекорд</span>
+    <span class="best-v" id="bestVal">—</span>
+  </div>
+
+  <button class="btn" id="start">Войти во тьму</button>
+  <div class="opts">
+    <button class="btn ghost" id="ctrlBtn">Управление: тач</button>
+    <button class="btn ghost" id="howto">Звук: вкл</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="win">
+  <div class="sub" id="winLabel">уровень пройден</div>
+  <div class="stat" id="winScore">+0</div>
+  <div class="recbadge" id="recBadge">новый рекорд</div>
+  <div class="row">
+    <div><div class="k">Эхо</div><div class="v" id="winPulses">0</div></div>
+    <div><div class="k">Время</div><div class="v" id="winTime">0с</div></div>
+  </div>
+  <button class="btn" id="next">Дальше</button>
+  <button class="btn ghost" id="quit">В меню</button>
+</div>
+
+<div class="overlay hidden" id="over">
+  <div class="sub" id="overLabel">тебя поглотила тьма</div>
+  <div class="stat" id="overScore" style="color:var(--danger)">0</div>
+  <div class="recbadge" id="overRec">новый рекорд</div>
+  <div class="row">
+    <div><div class="k">Уровень</div><div class="v" id="overLvl">1</div></div>
+    <div><div class="k">Рекорд</div><div class="v" id="overBest">0</div></div>
+  </div>
+  <button class="btn" id="retry">Снова во тьму</button>
+  <button class="btn ghost" id="quit2">В меню</button>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---------- PWA: register service worker (works from a server / installable) ----------
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+
+  // ---------- Canvas setup ----------
+  const cv = document.getElementById('game');
+  const ctx = cv.getContext('2d');
+  let W = 0, H = 0, DPR = 1;
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = Math.floor(W * DPR);
+    cv.height = Math.floor(H * DPR);
+    cv.style.width = W + 'px';
+    cv.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---------- Audio (Web Audio API) ----------
+  let actx = null, soundOn = true;
+  function initAudio() {
+    if (!actx) {
+      try { actx = new (window.AudioContext || window.webkitAudioContext)(); }
+      catch (e) { actx = null; }
+    }
+    if (actx && actx.state === 'suspended') actx.resume();
+  }
+  function ping(freq = 520, dur = 0.5, type = 'sine', vol = 0.18) {
+    if (!actx || !soundOn) return;
+    const o = actx.createOscillator();
+    const g = actx.createGain();
+    o.type = type; o.frequency.value = freq;
+    o.connect(g); g.connect(actx.destination);
+    const t = actx.currentTime;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.frequency.exponentialRampToValueAtTime(freq * 0.6, t + dur);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  function chord(freqs, dur = 0.8) {
+    freqs.forEach((f, i) => setTimeout(() => ping(f, dur, 'triangle', 0.14), i * 70));
+  }
+  function buzz() {
+    if (!actx || !soundOn) return;
+    ping(120, 0.18, 'sawtooth', 0.12);
+  }
+  function vibe(ms) { if (navigator.vibrate) navigator.vibrate(ms); }
+
+  // ---------- Game state ----------
+  const TILE_GOAL = '#ffd28a';
+  const state = {
+    mode: 'menu',       // menu | play | win | over
+    gameMode: 'zen',    // zen | time
+    control: 'touch',   // touch | tilt
+    level: 1,
+    pulses: 0,
+    score: 0,
+    totalScore: 0,
+    startT: 0,
+    timeLeft: 0,        // seconds (time mode)
+    grid: null,
+    cols: 0, rows: 0, cell: 0, ox: 0, oy: 0,
+    player: { x: 0, y: 0, r: 0 },
+    goal: { x: 0, y: 0 },
+    waves: [],          // sonar waves
+    shades: [],         // moving hazards ("тени")
+    tilt: { x: 0, y: 0, active: false },
+    lastT: 0,
+    drag: null,
+    won: false,
+  };
+
+  // ---------- High scores (localStorage) ----------
+  const BEST_KEY = 'echo_best_v1';
+  function loadBest() {
+    try { return JSON.parse(localStorage.getItem(BEST_KEY)) || { zen: 0, time: 0 }; }
+    catch (e) { return { zen: 0, time: 0 }; }
+  }
+  function saveBest(b) {
+    try { localStorage.setItem(BEST_KEY, JSON.stringify(b)); } catch (e) {}
+  }
+  let best = loadBest();
+  function refreshBestLabel() {
+    const v = best[state.gameMode] || 0;
+    document.getElementById('bestVal').textContent = v > 0 ? v.toLocaleString('ru-RU') : '—';
+  }
+
+  // ---------- Maze generation (recursive backtracker) ----------
+  function genMaze(cols, rows) {
+    // cells with walls; grid of cells, each has walls [N,E,S,W]
+    const cells = [];
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        cells.push({ x, y, walls: [true, true, true, true], visited: false });
+      }
+    }
+    const idx = (x, y) => (x < 0 || y < 0 || x >= cols || y >= rows) ? -1 : y * cols + x;
+    const stack = [];
+    let cur = cells[0]; cur.visited = true;
+    let visitedCount = 1;
+    const total = cols * rows;
+    while (visitedCount < total) {
+      const { x, y } = cur;
+      const neigh = [];
+      const dirs = [[0, -1, 0], [1, 0, 1], [0, 1, 2], [-1, 0, 3]]; // dx,dy,wall
+      for (const [dx, dy, w] of dirs) {
+        const ni = idx(x + dx, y + dy);
+        if (ni >= 0 && !cells[ni].visited) neigh.push([cells[ni], w]);
+      }
+      if (neigh.length) {
+        const [next, w] = neigh[Math.floor(Math.random() * neigh.length)];
+        cur.walls[w] = false;
+        next.walls[(w + 2) % 4] = false;
+        stack.push(cur);
+        cur = next; cur.visited = true; visitedCount++;
+      } else {
+        cur = stack.pop();
+      }
+    }
+    // braid a little: remove some dead-ends for variety on higher levels
+    return cells;
+  }
+
+  // Build wall segments from maze cells
+  function buildWalls() {
+    const lvl = state.level;
+    const base = 4;
+    const cols = Math.min(base + Math.floor(lvl / 2), 12);
+    const rows = Math.min(base + Math.floor((lvl + 1) / 2), 16);
+    state.cols = cols; state.rows = rows;
+
+    const margin = Math.min(W, H) * 0.08;
+    const availW = W - margin * 2;
+    const availH = H - margin * 2.6;
+    const cell = Math.min(availW / cols, availH / rows);
+    state.cell = cell;
+    state.ox = (W - cell * cols) / 2;
+    state.oy = (H - cell * rows) / 2 + margin * 0.3;
+
+    const cells = genMaze(cols, rows);
+    const walls = [];
+    const ox = state.ox, oy = state.oy;
+    for (const c of cells) {
+      const x0 = ox + c.x * cell, y0 = oy + c.y * cell;
+      const x1 = x0 + cell, y1 = y0 + cell;
+      if (c.walls[0]) walls.push([x0, y0, x1, y0]); // N
+      if (c.walls[1]) walls.push([x1, y0, x1, y1]); // E
+      if (c.walls[2]) walls.push([x0, y1, x1, y1]); // S
+      if (c.walls[3]) walls.push([x0, y0, x0, y1]); // W
+    }
+    state.walls = walls;
+
+    // player at top-left cell center, goal at bottom-right
+    state.player.r = cell * 0.18;
+    state.player.x = ox + cell * 0.5;
+    state.player.y = oy + cell * 0.5;
+    state.goal.x = ox + cell * (cols - 0.5);
+    state.goal.y = oy + cell * (rows - 0.5);
+    state.goalR = cell * 0.28;
+
+    // ---- spawn moving shades (hazards) ----
+    state.shades = [];
+    const shadeCount = Math.min(Math.floor(state.level / 2) + (state.gameMode === 'time' ? 1 : 0), 6);
+    const speed = (cell * 1.05) * (1 + state.level * 0.05); // px/sec
+    for (let i = 0; i < shadeCount; i++) {
+      // place on a cell away from player start and goal
+      let sx, sy, gx, gy, tries = 0;
+      do {
+        gx = Math.floor(Math.random() * cols);
+        gy = Math.floor(Math.random() * rows);
+        sx = ox + cell * (gx + 0.5);
+        sy = oy + cell * (gy + 0.5);
+        tries++;
+      } while (tries < 40 && (
+        (Math.abs(gx) + Math.abs(gy) < 2) ||                       // not in start corner
+        (gx >= cols - 1 && gy >= rows - 1) ||                      // not on goal
+        Math.hypot(sx - state.player.x, sy - state.player.y) < cell * 1.5
+      ));
+      const ang = Math.random() * Math.PI * 2;
+      state.shades.push({
+        x: sx, y: sy,
+        vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
+        r: cell * 0.16,
+        speed,
+        whisperAt: performance.now() + Math.random() * 1500,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+
+  // ---------- Sonar wave ----------
+  function emitWave() {
+    if (state.mode !== 'play') return;
+    state.pulses++;
+    document.getElementById('pulses').textContent = state.pulses;
+    state.waves.push({ x: state.player.x, y: state.player.y, r: 0, max: Math.hypot(W, H) * 0.9, born: performance.now() });
+    ping(560, 0.55, 'sine', 0.16);
+    vibe(12);
+    // also ping the goal location faintly if a wave reaches it (handled in draw via distance)
+  }
+
+  // ---------- Input ----------
+  const menu = document.getElementById('menu');
+  const winScreen = document.getElementById('win');
+  const overScreen = document.getElementById('over');
+  const hud = document.getElementById('hud');
+  const hint = document.getElementById('hint');
+
+  function pointerDown(e) {
+    if (state.mode !== 'play') return;
+    initAudio();
+    const p = getPoint(e);
+    const d = Math.hypot(p.x - state.player.x, p.y - state.player.y);
+    if (d < state.player.r * 4) {
+      state.drag = { dx: state.player.x - p.x, dy: state.player.y - p.y, moved: false, t: performance.now() };
+    } else {
+      state.drag = { tapOnly: true, t: performance.now(), sx: p.x, sy: p.y };
+    }
+  }
+  function pointerMove(e) {
+    if (!state.drag || state.mode !== 'play') return;
+    const p = getPoint(e);
+    if (state.drag.tapOnly) {
+      if (Math.hypot(p.x - state.drag.sx, p.y - state.drag.sy) > 12) state.drag = null;
+      return;
+    }
+    e.preventDefault && e.preventDefault();
+    const nx = p.x + state.drag.dx;
+    const ny = p.y + state.drag.dy;
+    tryMove(nx, ny);
+    state.drag.moved = true;
+    hint.classList.add('fade');
+  }
+  function pointerUp(e) {
+    if (state.mode !== 'play') { state.drag = null; return; }
+    if (state.drag && (state.drag.tapOnly || !state.drag.moved)) {
+      emitWave();
+      hint.classList.add('fade');
+    }
+    state.drag = null;
+  }
+  function getPoint(e) {
+    const t = e.touches ? e.touches[0] : (e.changedTouches ? e.changedTouches[0] : e);
+    return { x: t.clientX, y: t.clientY };
+  }
+
+  cv.addEventListener('touchstart', pointerDown, { passive: false });
+  cv.addEventListener('touchmove', pointerMove, { passive: false });
+  cv.addEventListener('touchend', pointerUp);
+  cv.addEventListener('mousedown', pointerDown);
+  window.addEventListener('mousemove', pointerMove);
+  window.addEventListener('mouseup', pointerUp);
+
+  // ---------- Collision: move circle, slide against wall segments ----------
+  function segDistSq(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const l2 = dx * dx + dy * dy;
+    let t = l2 ? ((px - x1) * dx + (py - y1) * dy) / l2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    const cx = x1 + t * dx, cy = y1 + t * dy;
+    return { d2: (px - cx) * (px - cx) + (py - cy) * (py - cy), cx, cy };
+  }
+  function tryMove(nx, ny) {
+    const r = state.player.r;
+    let x = nx, y = ny;
+    // resolve against walls a few iterations
+    for (let iter = 0; iter < 3; iter++) {
+      let pushed = false;
+      for (const [x1, y1, x2, y2] of state.walls) {
+        const { d2, cx, cy } = segDistSq(x, y, x1, y1, x2, y2);
+        const rad = r + 1.5;
+        if (d2 < rad * rad) {
+          const d = Math.sqrt(d2) || 0.001;
+          const ux = (x - cx) / d, uy = (y - cy) / d;
+          const overlap = rad - d;
+          x += ux * overlap; y += uy * overlap;
+          pushed = true;
+        }
+      }
+      if (!pushed) break;
+    }
+    state.player.x = x; state.player.y = y;
+    // reached goal?
+    if (!state.won && Math.hypot(x - state.goal.x, y - state.goal.y) < state.goalR) {
+      winLevel();
+    }
+  }
+
+  // ---------- Per-frame update: tilt control, shades, timer ----------
+  function update(now) {
+    if (state.mode !== 'play') { state.lastT = now; return; }
+    let dt = (now - state.lastT) / 1000;
+    state.lastT = now;
+    if (dt > 0.05) dt = 0.05; // clamp on lag
+
+    // tilt control: accelerate player by device tilt
+    if (state.control === 'tilt' && state.tilt.active) {
+      const accel = state.cell * 9;
+      const nx = state.player.x + state.tilt.x * accel * dt;
+      const ny = state.player.y + state.tilt.y * accel * dt;
+      tryMove(nx, ny);
+      if (Math.hypot(state.tilt.x, state.tilt.y) > 0.04) hint.classList.add('fade');
+    }
+
+    // move shades, bounce off walls and bounds
+    for (const s of state.shades) {
+      let nx = s.x + s.vx * dt;
+      let ny = s.y + s.vy * dt;
+      // wall bounce: test each axis against segments
+      if (hitsWall(nx, s.y, s.r)) { s.vx = -s.vx; nx = s.x; }
+      if (hitsWall(s.x, ny, s.r)) { s.vy = -s.vy; ny = s.y; }
+      // play-field bounds
+      const minX = state.ox + s.r, maxX = state.ox + state.cell * state.cols - s.r;
+      const minY = state.oy + s.r, maxY = state.oy + state.cell * state.rows - s.r;
+      if (nx < minX) { nx = minX; s.vx = Math.abs(s.vx); }
+      if (nx > maxX) { nx = maxX; s.vx = -Math.abs(s.vx); }
+      if (ny < minY) { ny = minY; s.vy = Math.abs(s.vy); }
+      if (ny > maxY) { ny = maxY; s.vy = -Math.abs(s.vy); }
+      s.x = nx; s.y = ny;
+
+      // whisper: periodic faint sound, louder when near player (fair warning)
+      if (now > s.whisperAt) {
+        const d = Math.hypot(s.x - state.player.x, s.y - state.player.y);
+        const near = Math.max(0, 1 - d / (state.cell * 4));
+        s.whisperAt = now + 900 + Math.random() * 900;
+        if (near > 0.05) ping(150 + near * 60, 0.45, 'sawtooth', 0.04 + near * 0.10);
+      }
+
+      // collision with player -> caught
+      if (Math.hypot(s.x - state.player.x, s.y - state.player.y) < s.r + state.player.r) {
+        gameOver('shade');
+        return;
+      }
+    }
+
+    // time mode countdown
+    if (state.gameMode === 'time') {
+      state.timeLeft -= dt;
+      const total = timeForLevel(state.level);
+      const frac = Math.max(0, state.timeLeft / total);
+      document.getElementById('timefill').style.transform = 'scaleX(' + frac + ')';
+      const el = document.getElementById('timefill');
+      el.style.background = frac < 0.25
+        ? 'linear-gradient(90deg,#ff7a8a,#ffd28a)'
+        : 'linear-gradient(90deg,var(--accent),var(--accent-warm))';
+      if (state.timeLeft <= 0) { gameOver('time'); return; }
+    }
+  }
+
+  function hitsWall(px, py, r) {
+    const rad = r + 1.0;
+    for (const [x1, y1, x2, y2] of state.walls) {
+      const { d2 } = segDistSq(px, py, x1, y1, x2, y2);
+      if (d2 < rad * rad) return true;
+    }
+    return false;
+  }
+
+  function timeForLevel(lvl) {
+    return 20 + lvl * 6; // seconds; grows with maze size
+  }
+
+  // ---------- Game over ----------
+  function gameOver(reason) {
+    if (state.mode !== 'play') return;
+    state.mode = 'over';
+    buzz(); buzz();
+    ping(90, 0.7, 'sawtooth', 0.14);
+    vibe([40, 60, 120]);
+    const isRec = commitBest(state.totalScore);
+    document.getElementById('overLabel').textContent =
+      reason === 'time' ? 'время вышло' : 'тебя коснулась тень';
+    document.getElementById('overScore').textContent = state.totalScore.toLocaleString('ru-RU');
+    document.getElementById('overLvl').textContent = state.level;
+    document.getElementById('overBest').textContent = (best[state.gameMode] || 0).toLocaleString('ru-RU');
+    document.getElementById('overRec').classList.toggle('show', isRec);
+    showToast(reason === 'time' ? 'ВРЕМЯ' : 'ТЬМА');
+    setTimeout(() => {
+      overScreen.classList.remove('hidden');
+      hud.classList.add('hidden');
+      document.getElementById('timebar').classList.add('hidden');
+    }, 700);
+  }
+
+  function commitBest(score) {
+    if (score > (best[state.gameMode] || 0)) {
+      best[state.gameMode] = score;
+      saveBest(best);
+      return true;
+    }
+    return false;
+  }
+
+  // ---------- Win ----------
+  function winLevel() {
+    state.won = true;
+    state.mode = 'win';
+    const time = (performance.now() - state.startT) / 1000;
+    const par = state.cols + state.rows;
+    const eff = Math.max(0, par - state.pulses);
+    let gained = 100 + state.level * 50 + eff * 25 + Math.max(0, Math.floor((60 - time) * 3));
+    if (state.gameMode === 'time') {
+      gained += Math.floor(state.timeLeft * 10); // reward leftover time
+    }
+    state.totalScore += gained;
+    document.getElementById('score').textContent = state.totalScore;
+    const isRec = commitBest(state.totalScore);
+    chord([523, 659, 784, 1047], 0.9);
+    vibe([20, 40, 30]);
+    showToast('ВЫХОД');
+    setTimeout(() => {
+      document.getElementById('winScore').textContent = '+' + gained;
+      document.getElementById('winPulses').textContent = state.pulses;
+      document.getElementById('winTime').textContent = time.toFixed(1) + 'с';
+      document.getElementById('winLabel').textContent = 'уровень ' + state.level + ' пройден';
+      document.getElementById('recBadge').classList.toggle('show', isRec);
+      winScreen.classList.remove('hidden');
+      hud.classList.add('hidden');
+      document.getElementById('timebar').classList.add('hidden');
+    }, 900);
+  }
+
+  function showToast(txt) {
+    const t = document.getElementById('toast');
+    t.textContent = txt;
+    t.classList.remove('show'); void t.offsetWidth; t.classList.add('show');
+  }
+
+  // ---------- Flow ----------
+  function startLevel() {
+    state.mode = 'play';
+    state.pulses = 0;
+    state.waves = [];
+    state.won = false;
+    state.drag = null;
+    state.startT = performance.now();
+    state.lastT = performance.now();
+    buildWalls();
+    state.timeLeft = timeForLevel(state.level);
+    document.getElementById('lvl').textContent = state.level;
+    document.getElementById('pulses').textContent = '0';
+    document.getElementById('score').textContent = state.totalScore;
+    document.getElementById('midStat').firstChild.textContent = 'Эхо';
+    menu.classList.add('hidden');
+    winScreen.classList.add('hidden');
+    overScreen.classList.add('hidden');
+    hud.classList.remove('hidden');
+    hint.classList.remove('fade');
+    const tb = document.getElementById('timebar');
+    if (state.gameMode === 'time') {
+      tb.classList.remove('hidden');
+      document.getElementById('timefill').style.transform = 'scaleX(1)';
+    } else {
+      tb.classList.add('hidden');
+    }
+    // free intro wave so the player isn't fully blind at start
+    setTimeout(() => { if (state.mode === 'play') {
+      state.waves.push({ x: state.player.x, y: state.player.y, r: 0, max: Math.hypot(W,H)*0.9, born: performance.now() });
+      ping(560,0.55,'sine',0.16);
+    }}, 350);
+  }
+
+  document.getElementById('start').onclick = () => { initAudio(); state.level = 1; state.totalScore = 0; startLevel(); };
+  document.getElementById('next').onclick = () => { initAudio(); state.level++; startLevel(); };
+  document.getElementById('retry').onclick = () => { initAudio(); state.level = 1; state.totalScore = 0; startLevel(); };
+  function goMenu() {
+    state.mode = 'menu'; state.level = 1; state.totalScore = 0;
+    winScreen.classList.add('hidden'); overScreen.classList.add('hidden');
+    hud.classList.add('hidden'); document.getElementById('timebar').classList.add('hidden');
+    refreshBestLabel();
+    menu.classList.remove('hidden');
+  }
+  document.getElementById('quit').onclick = goMenu;
+  document.getElementById('quit2').onclick = goMenu;
+  document.getElementById('howto').onclick = (e) => {
+    soundOn = !soundOn;
+    e.target.textContent = 'Звук: ' + (soundOn ? 'вкл' : 'выкл');
+    if (soundOn) { initAudio(); ping(660, 0.3); }
+  };
+
+  // mode selector
+  document.querySelectorAll('#modeSeg .seg-btn').forEach((b) => {
+    b.onclick = () => {
+      document.querySelectorAll('#modeSeg .seg-btn').forEach((x) => x.classList.remove('active'));
+      b.classList.add('active');
+      state.gameMode = b.dataset.mode;
+      refreshBestLabel();
+    };
+  });
+
+  // ---------- Tilt control (gyroscope) ----------
+  function handleOrientation(e) {
+    // gamma: left-right [-90,90], beta: front-back [-180,180]
+    if (e.gamma == null || e.beta == null) return;
+    const gx = Math.max(-1, Math.min(1, e.gamma / 30));
+    let by = (e.beta - 35) / 30;            // tilt forward ~35° as neutral
+    by = Math.max(-1, Math.min(1, by));
+    const dead = 0.12;
+    state.tilt.x = Math.abs(gx) > dead ? gx : 0;
+    state.tilt.y = Math.abs(by) > dead ? by : 0;
+    state.tilt.active = true;
+  }
+  function enableTilt() {
+    const onErr = () => {
+      state.control = 'touch';
+      document.getElementById('ctrlBtn').textContent = 'Управление: тач';
+      showToast('НЕТ ГИРОСКОПА');
+    };
+    const attach = () => {
+      window.addEventListener('deviceorientation', handleOrientation, true);
+      // verify we actually get data
+      let got = false;
+      const probe = () => { got = true; };
+      window.addEventListener('deviceorientation', probe, { once: true });
+      setTimeout(() => { if (!got) onErr(); }, 1200);
+    };
+    if (typeof DeviceOrientationEvent !== 'undefined' &&
+        typeof DeviceOrientationEvent.requestPermission === 'function') {
+      DeviceOrientationEvent.requestPermission()
+        .then((res) => { res === 'granted' ? attach() : onErr(); })
+        .catch(onErr);
+    } else if ('DeviceOrientationEvent' in window) {
+      attach();
+    } else {
+      onErr();
+    }
+  }
+  document.getElementById('ctrlBtn').onclick = (e) => {
+    if (state.control === 'touch') {
+      state.control = 'tilt';
+      e.target.textContent = 'Управление: наклон';
+      initAudio();
+      enableTilt();
+    } else {
+      state.control = 'touch';
+      e.target.textContent = 'Управление: тач';
+      window.removeEventListener('deviceorientation', handleOrientation, true);
+      state.tilt.active = false;
+    }
+  };
+
+  refreshBestLabel();
+
+  // ---------- Render ----------
+  let goalLastPinged = 0;
+  function draw(now) {
+    update(now);
+    ctx.clearRect(0, 0, W, H);
+    // deep background vignette
+    const g = ctx.createRadialGradient(W/2, H*0.4, 0, W/2, H*0.4, Math.max(W,H)*0.75);
+    g.addColorStop(0, '#0a0d1a');
+    g.addColorStop(1, '#05060d');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    if (state.mode === 'play' || state.mode === 'win') {
+      // update + draw waves, light up walls within wave front
+      const walls = state.walls;
+      // accumulate brightness per wall based on nearest wave front
+      const lit = new Float32Array(walls.length);
+
+      for (let i = state.waves.length - 1; i >= 0; i--) {
+        const w = state.waves[i];
+        const age = Math.max(0, (now - w.born) / 1000);
+        w.r = age * Math.min(W, H) * 0.85;
+        if (w.r > w.max) { state.waves.splice(i, 1); continue; }
+
+        // faint expanding ring
+        const ringAlpha = Math.max(0, 0.10 * (1 - w.r / w.max));
+        if (ringAlpha > 0.01) {
+          ctx.beginPath();
+          ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(158,197,255,${ringAlpha})`;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
+        // light walls near the front
+        const front = w.r;
+        const band = state.cell * 1.4;
+        for (let k = 0; k < walls.length; k++) {
+          const [x1,y1,x2,y2] = walls[k];
+          const mx = (x1+x2)/2, my=(y1+y2)/2;
+          const dist = Math.hypot(mx - w.x, my - w.y);
+          const diff = Math.abs(dist - front);
+          if (diff < band) {
+            const b = (1 - diff / band) * (1 - w.r / w.max);
+            if (b > lit[k]) lit[k] = b;
+          }
+        }
+
+        // ping the goal once when a wave passes over it
+        const gd = Math.hypot(state.goal.x - w.x, state.goal.y - w.y);
+        if (Math.abs(gd - front) < band && now - goalLastPinged > 400) {
+          goalLastPinged = now;
+          ping(880, 0.35, 'triangle', 0.10);
+        }
+
+        // shades hum back when the wave sweeps them (sonar echo)
+        for (const s of state.shades) {
+          const sd = Math.hypot(s.x - w.x, s.y - w.y);
+          if (Math.abs(sd - front) < band && now - (s.echoAt || 0) > 500) {
+            s.echoAt = now;
+            ping(110, 0.4, 'sawtooth', 0.07);
+          }
+        }
+      }
+
+      // draw walls with their lit brightness
+      ctx.lineCap = 'round';
+      for (let k = 0; k < walls.length; k++) {
+        const a = lit[k];
+        if (a <= 0.015) continue;
+        const [x1,y1,x2,y2] = walls[k];
+        ctx.beginPath();
+        ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+        ctx.strokeStyle = `rgba(150,190,255,${Math.min(1, a*1.4)})`;
+        ctx.lineWidth = 3;
+        ctx.shadowColor = 'rgba(120,170,255,0.8)';
+        ctx.shadowBlur = 14 * a;
+        ctx.stroke();
+      }
+      ctx.shadowBlur = 0;
+
+      // goal: gentle warm beacon, brightens when a wave is near
+      let goalGlow = 0.18;
+      for (const w of state.waves) {
+        const gd = Math.hypot(state.goal.x - w.x, state.goal.y - w.y);
+        const band = state.cell * 1.6;
+        if (Math.abs(gd - w.r) < band) goalGlow = Math.max(goalGlow, 0.9 * (1 - w.r/w.max));
+      }
+      const pulse = 0.5 + 0.5 * Math.sin(now / 500);
+      const gr = Math.max(1, (state.goalR || 10) * (0.7 + 0.15*pulse));
+      ctx.beginPath();
+      ctx.arc(state.goal.x, state.goal.y, gr, 0, Math.PI*2);
+      ctx.fillStyle = `rgba(255,210,138,${goalGlow})`;
+      ctx.shadowColor = 'rgba(255,200,120,0.9)';
+      ctx.shadowBlur = 30 * goalGlow;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // shades: dark hazards, revealed by sonar, faint menace up close
+      for (const s of state.shades) {
+        // brightness from nearest wave front
+        let reveal = 0;
+        for (const w of state.waves) {
+          const d = Math.hypot(s.x - w.x, s.y - w.y);
+          if (Math.abs(d - w.r) < state.cell * 1.3) {
+            reveal = Math.max(reveal, (1 - w.r / w.max));
+          }
+        }
+        const flick = 0.5 + 0.5 * Math.sin(now / 260 + s.phase);
+        const sr = Math.max(1, s.r);
+        // dark core (always there, barely visible)
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, sr * 1.5, 0, Math.PI * 2);
+        const dg = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, sr * 1.5);
+        dg.addColorStop(0, 'rgba(10,4,16,0.55)');
+        dg.addColorStop(1, 'rgba(10,4,16,0)');
+        ctx.fillStyle = dg;
+        ctx.fill();
+        // revealed menacing red-violet ring when sonar hits
+        if (reveal > 0.02) {
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, sr, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(255,80,110,${Math.min(0.9, reveal * 1.1)})`;
+          ctx.shadowColor = 'rgba(255,60,90,0.9)';
+          ctx.shadowBlur = 26 * reveal;
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          // jagged aura
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, sr * (1.8 + 0.3 * flick), 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(255,120,140,${reveal * 0.5})`;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        } else {
+          // tiny ember so an alert player can spot it nearby
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, Math.max(1, sr * 0.32), 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(200,60,80,${0.12 + 0.10 * flick})`;
+          ctx.fill();
+        }
+      }
+
+      // player: always softly visible
+      const pp = 0.55 + 0.45 * Math.sin(now/420);
+      const pr = Math.max(1, state.player.r);
+      ctx.beginPath();
+      ctx.arc(state.player.x, state.player.y, pr, 0, Math.PI*2);
+      ctx.fillStyle = '#eaf2ff';
+      ctx.shadowColor = 'rgba(180,210,255,0.95)';
+      ctx.shadowBlur = 22 + 10*pp;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      // halo ring around player
+      ctx.beginPath();
+      ctx.arc(state.player.x, state.player.y, Math.max(1, pr * (2.0 + 0.4*pp)), 0, Math.PI*2);
+      ctx.strokeStyle = `rgba(158,197,255,${0.12 + 0.06*pp})`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+
+  // keep audio alive on visibility regain
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && actx && actx.state === 'suspended') actx.resume();
+  });
+})();
+</script>
+</body>
+</html>
